@@ -1,28 +1,27 @@
-# FionaPreroll Apps: F-Droid Repo
+# FionaPreroll Apps: F-Droid repo
 
-Ein F-Droid Repo mit meinen Android-Apps. Über F-Droid installiert, bekommen
-die Apps ihre Updates automatisch. Übersicht und Einrichtung auch auf
+An F-Droid repository with my Android apps. Installed through F-Droid, the
+apps get their updates automatically. Overview and setup also on
 **https://fionapreroll.github.io/fdroid/**
 
-## Repo in F-Droid hinzufügen
+## Add the repo to F-Droid
 
-1. [F-Droid](https://f-droid.org/) installieren, oder einen anderen Client wie
-   Droid-ify oder Neo Store.
-2. Auf dem Handy die [Landingpage](https://fionapreroll.github.io/fdroid/)
-   öffnen und auf **Repo zu F-Droid hinzufügen** tippen. Vom Computer aus den
-   QR-Code unten in F-Droid unter *Einstellungen → Paketquellen → +* scannen.
-3. Die Apps in F-Droid suchen und installieren. Updates kommen automatisch.
+1. Install [F-Droid](https://f-droid.org/), or another client such as
+   Droid-ify or Neo Store.
+2. On your phone, open the [web page](https://fionapreroll.github.io/fdroid/)
+   and tap **Add to F-Droid**. From a computer, scan the QR code below in
+   F-Droid under *Settings → Repositories → +*.
+3. Find the apps in F-Droid and install them. Updates come automatically.
 
-Von Hand geht es auch: Adresse und Fingerprint stehen hier.
+To add it by hand, use the address and fingerprint below.
 
 <!-- generated:start -->
-Dieser Teil wird vom Workflow geschrieben, sobald das Repo zum ersten Mal
-gebaut wurde: Adresse, Fingerprint, QR-Code und die Liste der Apps.
+The workflow writes this part once the repo has been built for the first
+time: address, fingerprint, QR code and the list of apps.
 <!-- generated:end -->
 
-Wer eine App schon als APK aus den GitHub Releases installiert hat, bekommt
-die Updates direkt über F-Droid: Die APKs sind dieselben, mit demselben
-Schlüssel signiert.
+Already installed an app as an APK from its GitHub releases? F-Droid offers
+updates for it right away: the APKs are the same, signed with the same key.
 
-Wie das Repo gebaut wird und wie man es betreut, steht in
+How the repo is built and maintained is described in
 [DEVELOPERS.md](DEVELOPERS.md).

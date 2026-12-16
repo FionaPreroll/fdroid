@@ -1,89 +1,93 @@
-# F-Droid Repo: Aufbau und Betrieb
+# F-Droid repo: how it works and how to run it
 
-Für Nutzer steht alles Nötige in der [README](README.md). Hier geht es darum,
-wie das Repo entsteht, wie man Apps aufnimmt und wie es eingerichtet wird.
+Users find everything they need in the [README](README.md). This file covers
+how the repo is built, how to add apps and how to set it up.
 
-Jede App wird in ihrem eigenen GitHub-Repo gebaut und signiert. Dieses Repo
-sammelt die fertigen APKs nur ein, baut daraus den signierten F-Droid-Index
-und veröffentlicht alles auf GitHub Pages.
+Each app is built and signed in its own GitHub repository. This repository
+only collects the finished APKs, builds the signed F-Droid index from them and
+publishes everything on GitHub Pages.
 
-## Wie es funktioniert
+## How it works
 
 ```
-App-Repo: Release mit signiertem APK
-        │  repository_dispatch (sofort) oder stündlicher Cron
+app repository: release with a signed APK
+        │  repository_dispatch (at once) or the hourly cron
         ▼
-dieses Repo: .github/workflows/sync.yml
-  1. scripts/sync_apks.py      neue APKs holen, Paket-ID und Signatur prüfen,
-                               im Release apk-archive ablegen (3 Versionen je App)
-  2. scripts/fetch_metadata.py Fastlane-Metadaten der Apps holen
-  3. fdroid update             Index bauen und mit dem Index-Key signieren
-  4. scripts/build_site.py     Landingpage, QR-Code, README-Abschnitt
-  5. actions/deploy-pages      alles auf GitHub Pages
+this repository: .github/workflows/sync.yml
+  1. scripts/sync_apks.py      fetch new APKs, check package name and signer,
+                               keep them in the release apk-archive (3 versions per app)
+  2. scripts/fetch_metadata.py fetch the apps' Fastlane metadata
+  3. fdroid update             build the index and sign it with the index key
+  4. scripts/build_site.py     web page, QR code, generated part of the README
+  5. actions/deploy-pages      publish it all on GitHub Pages
 ```
 
-- **Welche Apps:** [`apps.yml`](apps.yml). Dort stehen je App das Quell-Repo,
-  welche Release-Tags und welche Datei genommen werden, und der erwartete
-  SHA-256 des Signier-Zertifikats. Ein APK mit anderer Paket-ID oder anderer
-  Signatur wird abgelehnt und der Lauf rot markiert; die anderen Apps werden
-  trotzdem veröffentlicht.
-- **Lizenz, Kategorien, Links:** `fdroid/metadata/<paket-id>.yml`.
-  Beschreibungen, Changelogs und Screenshots kommen aus dem Ordner
-  `fastlane/metadata/android` des App-Repos, wo vorhanden, sonst aus der
-  `.yml`. Was einem App-Repo fehlt (etwa ein Icon), liegt unter
-  `extra-metadata/<paket-id>/`.
-- **APK-Archiv:** Viele Apps ersetzen ihr APK bei jedem Build. Damit ältere
-  Versionen nicht verschwinden, legt der Sync jede Version im Release
-  [`apk-archive`](../../releases/tag/apk-archive) dieses Repos ab und behält
-  pro App die drei neuesten. `state.json` dort merkt sich, welche Dateien
-  schon geprüft wurden.
-- **Signaturen:** Die APKs werden nicht neu signiert. Nur der Index trägt die
-  Signatur dieses Repos.
+- **Which apps:** [`apps.yml`](apps.yml). For each app it names the source
+  repository, which release tags and which file to take, and the expected
+  SHA-256 of the signing certificate. An APK with another package name or
+  another signer is rejected and the run is marked red; the other apps are
+  published all the same.
+- **License, categories, links:** `fdroid/metadata/<package>.yml`.
+  Descriptions, changelogs and screenshots come from the app repository's
+  `fastlane/metadata/android` folder where there is one, otherwise from the
+  `.yml`. Whatever an app repository lacks (such as an icon) goes into
+  `extra-metadata/<package>/`.
+- **APK archive:** Many apps replace their APK with every build. So that
+  older versions do not vanish, the sync keeps every version in the release
+  [`apk-archive`](../../releases/tag/apk-archive) of this repository, the
+  newest three per app. Its `state.json` records which files were already
+  checked; `apkcache.json` keeps the date each version was added.
+- **Signatures:** The APKs are never re-signed. Only the index carries this
+  repository's signature.
+- **When it runs:** on every push to `main`, when an app repository reports a
+  release, by hand, and every hour. The hourly run rebuilds the site only when
+  an APK was added or removed.
 
-### Apps im Repo
+### Apps in the repo
 
-| App | Quelle | Releases |
+| App | Source | Releases |
 | --- | --- | --- |
-| Infrasonic | [infrasonic](https://github.com/FionaPreroll/infrasonic) | Store-Build aus Tags `android-vX.Y.Z` (noch keiner veröffentlicht) |
+| Infrasonic | [infrasonic](https://github.com/FionaPreroll/infrasonic) | store build from tags `android-vX.Y.Z` (none published yet) |
 | rueder | [rueder](https://github.com/FionaPreroll/rueder) | `android-latest` |
-| Flexwormhole | [flexwormhole](https://github.com/FionaPreroll/flexwormhole) | Tags `vX.Y.Z` |
+| Flexwormhole | [flexwormhole](https://github.com/FionaPreroll/flexwormhole) | tags `vX.Y.Z` |
 
-Spark Hunt, Spielekiste, Wormhole Surfing und der openScale-Fork kommen dazu,
-sobald sie mit einem eigenen, geheimen Schlüssel signiert werden.
+Spark Hunt, Spielekiste, Wormhole Surfing and the openScale fork join once
+they are signed with a key of their own that is kept secret.
 
-## Neue App aufnehmen
+## Adding an app
 
-1. Eintrag in `apps.yml`. Den Fingerprint des Signier-Zertifikats liefert
-   `apksigner verify --print-certs app.apk` (Zeile „SHA-256 digest“).
-2. `fdroid/metadata/<paket-id>.yml` mit Lizenz, Kategorie und Links anlegen;
-   ohne Fastlane-Metadaten im App-Repo auch `Name`, `Summary` und
+1. Add an entry to `apps.yml`. `apksigner verify --print-certs app.apk`
+   prints the certificate's fingerprint (line "SHA-256 digest").
+2. Create `fdroid/metadata/<package>.yml` with license, category and links;
+   without Fastlane metadata in the app repository also `Name`, `Summary` and
    `Description`.
-3. Im App-Repo den Benachrichtigungs-Schritt einbauen (nächster Abschnitt).
+3. Add the notification step to the app repository (next section).
 
-### App-Repo anbinden
+### Connecting an app repository
 
-Ohne weiteres Zutun holt der stündliche Lauf neue Releases ab. Damit es
-sofort geht, schickt das App-Repo am Ende seines Release-Jobs ein Signal:
+Even without it, the hourly run picks up new releases. To publish at once,
+the app repository sends a signal at the end of its release job:
 
 ```yaml
-- name: F-Droid Repo benachrichtigen
+- name: Notify the F-Droid repo
   if: success()
   env:
     GH_TOKEN: ${{ secrets.FDROID_DISPATCH_TOKEN }}
   run: |
     gh api repos/FionaPreroll/fdroid/dispatches -f event_type=app-released \
       -f "client_payload[repo]=$GITHUB_REPOSITORY" \
-      || echo "::warning::F-Droid Repo nicht benachrichtigt"
+      || echo "::warning::F-Droid repo not notified"
 ```
 
-`FDROID_DISPATCH_TOKEN` ist ein Fine-grained Personal Access Token nur für
-`FionaPreroll/fdroid` mit der Berechtigung „Contents: Read and write“; die
-Dispatch-API verlangt das. Er gehört als Secret in jedes App-Repo.
+`FDROID_DISPATCH_TOKEN` is a fine-grained personal access token for
+`FionaPreroll/fdroid` only, with the permission "Contents: Read and write",
+which the dispatch API requires. It goes into each app repository as a
+secret.
 
-## Einrichtung (einmalig)
+## Setup (once)
 
-1. **Index-Schlüssel erzeugen**, lokal und nicht in diesem Repo (`keytool`
-   kommt mit jedem JDK, auf macOS etwa per `brew install openjdk`):
+1. **Create the index key**, locally and outside this repository (`keytool`
+   comes with every JDK, on macOS for example via `brew install openjdk`):
 
    ```sh
    keytool -genkeypair -keystore fdroid-index.p12 -storetype PKCS12 \
@@ -91,25 +95,24 @@ Dispatch-API verlangt das. Er gehört als Secret in jedes App-Repo.
      -dname "CN=FionaPreroll F-Droid Repo"
    ```
 
-   Die Datei und das Passwort **offline sichern**. Geht der Schlüssel
-   verloren, ändert sich der Fingerprint und alle müssen das Repo neu
-   hinzufügen.
-2. **Umgebung und Secrets:** Unter *Settings → Environments* die Umgebung
-   `fdroid-release` anlegen (am besten nur für den Branch `main`) und darin
-   die Secrets setzen, zum Beispiel mit der GitHub CLI:
+   **Back up the file and the password offline.** If the key is lost, the
+   fingerprint changes and everyone has to add the repo again.
+2. **Environment and secrets:** under *Settings → Environments* create the
+   environment `fdroid-release` (best limited to the branch `main`) and set
+   the secrets in it, for example with the GitHub CLI:
 
    ```sh
    base64 < fdroid-index.p12 | tr -d "\n" | gh secret set FDROID_KEYSTORE_BASE64 -R FionaPreroll/fdroid --env fdroid-release
    gh secret set FDROID_KEYSTORE_PASSWORD -R FionaPreroll/fdroid --env fdroid-release
    ```
 3. **Pages:** *Settings → Pages → Build and deployment → Source:*
-   „GitHub Actions“.
-4. **Erster Lauf:** *Actions → Sync F-Droid repo → Run workflow*.
+   "GitHub Actions".
+4. **First run:** *Actions → Sync F-Droid repo → Run workflow*.
 
-## Lokal ausprobieren
+## Trying it locally
 
-Mit `--local-archive` schreibt der Sync nichts auf GitHub; ein Test-Schlüssel
-genügt. Nötig sind Python 3, `gh`, `keytool` und `apksigner`.
+With `--local-archive`, the sync writes nothing to GitHub; a test key is
+enough. You need Python 3, `gh`, `keytool` and `apksigner`.
 
 ```sh
 pip install -r requirements.txt

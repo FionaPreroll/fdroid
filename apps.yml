@@ -1,27 +1,26 @@
-# Apps im F-Droid Repo. Der Workflow sync.yml liest diese Datei.
+# Apps in the F-Droid repo. The workflow sync.yml reads this file.
 #
-# id        Paket-ID (applicationId) der App; das APK muss sie haben.
-# repo      GitHub-Repo, dessen Releases das APK enthalten.
-# tag       Regulärer Ausdruck für die Release-Tags, aus denen APKs kommen.
-#           Entwürfe und Pre-Releases werden nie genommen.
-# asset     Regulärer Ausdruck für den Dateinamen des APKs im Release.
-# signer    SHA-256 des Signier-Zertifikats. Ein APK mit anderer Signatur wird
-#           abgelehnt, damit ein falsch signiertes Build nie ins Repo kommt.
-#           Auslesen: apksigner verify --print-certs app.apk
-# metadata  Optional: Ordner im App-Repo mit Fastlane-Metadaten
+# id        Package name (applicationId); the APK must have it.
+# repo      GitHub repository whose releases hold the APK.
+# tag       Regular expression for the release tags to take APKs from.
+#           Drafts and pre-releases are never taken.
+# asset     Regular expression for the APK's file name in the release.
+# signer    SHA-256 of the signing certificate. An APK with another signer is
+#           rejected, so that a wrongly signed build never enters the repo.
+#           Read it with: apksigner verify --print-certs app.apk
+# metadata  Optional: folder in the app repository with Fastlane metadata
 #           (title.txt, short_description.txt, full_description.txt,
-#           changelogs/, images/). Wird nach fdroid/metadata/<id>/ kopiert.
+#           changelogs/, images/). Copied to fdroid/metadata/<id>/.
 #
-# Allgemeine Daten wie Lizenz, Kategorien und Links stehen in
-# fdroid/metadata/<id>.yml.
+# License, categories and links are in fdroid/metadata/<id>.yml.
 
 keep_versions: 3
 
 apps:
   - id: io.github.fionapreroll.infrasonic
     repo: FionaPreroll/infrasonic
-    # Nur der Store-Build aus den Tags android-vX.Y.Z (ohne eingebaute
-    # Update-Prüfung), nicht der rollierende Release android-latest.
+    # Only the store build from the tags android-vX.Y.Z (no built-in update
+    # check), not the rolling release android-latest.
     tag: '^android-v\d+\.\d+\.\d+$'
     asset: '^infrasonic-android-.*\.apk$'
     signer: 2d312fd69d899426f94b86ab1a0dd789a023f112c605a93c0ad621ff7a951d3d

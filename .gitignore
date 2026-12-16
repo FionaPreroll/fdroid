@@ -1,4 +1,4 @@
-# Build-Ausgaben von fdroid update und der Website
+# Output of fdroid update and of the site build
 /fdroid/repo/
 /fdroid/archive/
 /fdroid/tmp/

@@ -28,7 +28,7 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 FDROID = ROOT / "fdroid"
 PAGES = "https://fionapreroll.github.io/fdroid/"
-LOCALES = ("de-DE", "de", "en-US", "en")
+LOCALES = ("en-US", "en", "de-DE", "de")
 
 
 def fingerprint_from_keystore():
@@ -41,7 +41,7 @@ def fingerprint_from_keystore():
 
 
 def loc(value):
-    """The German text if there is one, else English, else any."""
+    """The English text if there is one, else German, else any."""
     if not isinstance(value, dict):
         return value
     for lang in LOCALES:
@@ -81,12 +81,12 @@ def app_card(a):
     icon = f'<img src="{e(a["icon"])}" alt="" width="64" height="64">' if a["icon"] else '<div class="noicon"></div>'
     links = [f'<a href="{e(a["apk"])}">APK ({a["size"] / 1e6:.0f} MB)</a>']
     if a["source"]:
-        links.append(f'<a href="{e(a["source"])}">Quellcode</a>')
+        links.append(f'<a href="{e(a["source"])}">Source code</a>')
     if a["website"]:
         links.append(f'<a href="{e(a["website"])}">Website</a>')
-    facts = [f'Version {e(a["version"])}', f'vom {a["date"]:%d.%m.%Y}']
+    facts = [f'Version {e(a["version"])}', f'{a["date"]:%Y-%m-%d}']
     if a["min_sdk"]:
-        facts.append(f'ab Android {ANDROID.get(a["min_sdk"], "API " + str(a["min_sdk"]))}')
+        facts.append(f'Android {ANDROID.get(a["min_sdk"], "API " + str(a["min_sdk"]))} or newer')
     if a["license"]:
         facts.append(e(a["license"]))
     return f"""
@@ -108,12 +108,12 @@ def page(repo_url, fp, apps, built):
     fp_pretty = " ".join(re.findall("..", fp))
     cards = "".join(app_card(a) for a in apps)
     return f"""<!DOCTYPE html>
-<html lang="de">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FionaPreroll Apps · F-Droid Repo</title>
-<meta name="description" content="F-Droid Repo mit den Android-Apps von FionaPreroll">
+<title>FionaPreroll Apps · F-Droid repo</title>
+<meta name="description" content="F-Droid repository with the Android apps of FionaPreroll">
 <link rel="icon" href="icon.png">
 <style>
   :root {{ color-scheme: light dark; --fg: #1d1b20; --muted: #5f5b66; --bg: #fcfbff; --card: #ffffff;
@@ -160,38 +160,32 @@ def page(repo_url, fp, apps, built):
     <img src="icon.png" alt="">
     <div>
       <h1>FionaPreroll Apps</h1>
-      <p class="lead">F-Droid Repo mit meinen Android-Apps. Jede App wird im eigenen GitHub-Repo gebaut und signiert und hier nur eingesammelt.</p>
+      <p class="lead">An F-Droid repository with my Android apps. Each app is built and signed in its own GitHub repository and only collected here.</p>
     </div>
   </header>
 
-  <h2>Einrichten</h2>
+  <h2>Setup</h2>
   <div class="setup">
     <div>
       <ol>
-        <li><a href="https://f-droid.org/">F-Droid</a> installieren, oder einen anderen Client wie Droid-ify oder Neo Store.</li>
-        <li>Auf dem Handy hier tippen:<br><a class="button" href="{e(deep)}">Repo zu F-Droid hinzufügen</a><br>
-            Vom Computer aus: den QR-Code in F-Droid unter <em>Einstellungen → Paketquellen → +</em> scannen.</li>
-        <li>Die Apps unten in F-Droid suchen und installieren. Updates kommen dann automatisch.</li>
+        <li>Install <a href="https://f-droid.org/">F-Droid</a>, or another client such as Droid-ify or Neo Store.</li>
+        <li>On your phone, tap here:<br><a class="button" href="{e(deep)}">Add to F-Droid</a><br>
+            From a computer: scan the QR code in F-Droid under <em>Settings → Repositories → +</em>.</li>
+        <li>Find the apps below in F-Droid and install them. Updates come automatically.</li>
       </ol>
-      <p>Von Hand hinzufügen: Adresse <code>{e(repo_url)}</code><br>
-         Fingerprint (SHA-256): <span class="fp">{e(fp_pretty)}</span></p>
-      <p>Schon per APK installiert? Kein Problem: Die Apps im Repo sind mit demselben Schlüssel signiert, F-Droid bietet Updates direkt an.</p>
+      <p>To add it by hand: address <code>{e(repo_url)}</code><br>
+         fingerprint (SHA-256): <span class="fp">{e(fp_pretty)}</span></p>
+      <p>Already installed an app as an APK? The apps in the repo are signed with the same key, so F-Droid offers updates for it right away.</p>
     </div>
-    <img src="qr.svg" alt="QR-Code mit der Repo-Adresse">
+    <img src="qr.svg" alt="QR code with the repository address">
   </div>
 
   <h2>Apps</h2>
   <ul class="apps">{cards}
   </ul>
 
-  <h2 lang="en">In English</h2>
-  <p lang="en">Install <a href="https://f-droid.org/">F-Droid</a>, then open
-     <a href="{e(deep)}">this link</a> on your phone or scan the QR code above in
-     <em>Settings → Repositories → +</em>. Repository address: <code>{e(repo_url)}</code>,
-     fingerprint as shown above.</p>
-
   <footer>
-    Stand: {built:%d.%m.%Y %H:%M} UTC · <a href="https://github.com/FionaPreroll/fdroid">Quellcode und Anleitung auf GitHub</a>
+    Updated {built:%Y-%m-%d %H:%M} UTC · <a href="https://github.com/FionaPreroll/fdroid">Source code on GitHub</a>
   </footer>
 </main>
 </body>
@@ -201,17 +195,17 @@ def page(repo_url, fp, apps, built):
 
 def readme_block(repo_url, fp, apps):
     rows = "\n".join(
-        f"| {a['name']} | {a['summary']} | [Quellcode]({a['source']}) |" for a in apps)
+        f"| {a['name']} | {a['summary']} | [Source code]({a['source']}) |" for a in apps)
     return f"""<!-- generated:start -->
-**Repo-Adresse:** `{repo_url}`
+**Address:** `{repo_url}`
 
 **Fingerprint (SHA-256):** `{fp}`
 
-**Direkt hinzufügen:** [{repo_url}?fingerprint=…]({repo_url}?fingerprint={fp})
+**Add directly:** [{repo_url}?fingerprint=…]({repo_url}?fingerprint={fp})
 
-![QR-Code mit der Repo-Adresse]({PAGES}qr.svg)
+![QR code with the repository address]({PAGES}qr.svg)
 
-| App | Beschreibung | |
+| App | Description | |
 | --- | --- | --- |
 {rows}
 <!-- generated:end -->"""

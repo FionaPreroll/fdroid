@@ -1,5 +1,5 @@
-# fdroidserver-Konfiguration. Keine Geheimnisse hier: Passwort und Keystore
-# kommen im Workflow aus den Secrets der Umgebung fdroid-release.
+# fdroidserver configuration. No secrets here: the workflow takes the keystore
+# and its password from the secrets of the environment fdroid-release.
 repo_url: https://fionapreroll.github.io/fdroid/repo
 repo_name: FionaPreroll Apps
 repo_description: >-
@@ -8,7 +8,7 @@ repo_description: >-
   https://github.com/FionaPreroll/fdroid
 repo_icon: icon.png
 
-# Nur das Repo, kein Archiv: ältere Versionen entfernt schon der Sync.
+# No archive section: the sync already keeps only the newest versions.
 archive_older: 0
 
 repo_keyalias: repokey
