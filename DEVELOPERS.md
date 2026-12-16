@@ -82,7 +82,8 @@ Dispatch-API verlangt das. Er gehört als Secret in jedes App-Repo.
 
 ## Einrichtung (einmalig)
 
-1. **Index-Schlüssel erzeugen**, lokal und nicht in diesem Repo:
+1. **Index-Schlüssel erzeugen**, lokal und nicht in diesem Repo (`keytool`
+   kommt mit jedem JDK, auf macOS etwa per `brew install openjdk`):
 
    ```sh
    keytool -genkeypair -keystore fdroid-index.p12 -storetype PKCS12 \
@@ -98,7 +99,7 @@ Dispatch-API verlangt das. Er gehört als Secret in jedes App-Repo.
    die Secrets setzen, zum Beispiel mit der GitHub CLI:
 
    ```sh
-   base64 -w0 fdroid-index.p12 | gh secret set FDROID_KEYSTORE_BASE64 -R FionaPreroll/fdroid --env fdroid-release
+   base64 < fdroid-index.p12 | tr -d "\n" | gh secret set FDROID_KEYSTORE_BASE64 -R FionaPreroll/fdroid --env fdroid-release
    gh secret set FDROID_KEYSTORE_PASSWORD -R FionaPreroll/fdroid --env fdroid-release
    ```
 3. **Pages:** *Settings → Pages → Build and deployment → Source:*
