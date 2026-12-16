@@ -53,7 +53,9 @@ jobs:
           python-version: "3.12"
           cache: pip
 
-      - run: pip install -r requirements.txt
+      # Every package with its hash: everything installed here runs in the
+      # job that holds the index key. Regenerate with uv, see DEVELOPERS.md.
+      - run: pip install --require-hashes -r requirements.txt
 
       - name: Check the signing secrets
         env:
@@ -90,27 +92,36 @@ jobs:
           mkdir -p fdroid/tmp
           gh release download "$ARCHIVE_TAG" -p apkcache.json -D fdroid/tmp || echo "No apkcache.json yet"
 
+      # The only step that sees the index key. The keystore exists on disk
+      # only while this step runs.
       - name: fdroid update
+        id: index
         if: steps.decide.outputs.deploy == 'true'
         env:
           KEYSTORE: ${{ secrets.FDROID_KEYSTORE_BASE64 }}
           FDROID_KEYSTORE_PASSWORD: ${{ secrets.FDROID_KEYSTORE_PASSWORD }}
         working-directory: fdroid
         run: |
+          trap 'rm -f keystore.p12' EXIT
           # apksigner from the runner's Android SDK
           export PATH="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1):$PATH"
-          printf '%s' "$KEYSTORE" | base64 --decode > keystore.p12
-          chmod 600 keystore.p12 config.yml
+          (umask 077 && printf '%s' "$KEYSTORE" | base64 --decode > keystore.p12)
+          chmod 600 config.yml
           fdroid update --pretty
-          gh release upload "$ARCHIVE_TAG" tmp/apkcache.json --clobber
+          fp=$(keytool -exportcert -keystore keystore.p12 -alias repokey \
+                 -storepass:env FDROID_KEYSTORE_PASSWORD 2>/dev/null | sha256sum | cut -c1-64)
+          echo "fingerprint=$fp" >> "$GITHUB_OUTPUT"
+
+      - name: Keep the dates the versions were added
+        if: steps.decide.outputs.deploy == 'true'
+        run: gh release upload "$ARCHIVE_TAG" fdroid/tmp/apkcache.json --clobber
 
       - name: Build the site
         if: steps.decide.outputs.deploy == 'true'
         env:
-          FDROID_KEYSTORE_PASSWORD: ${{ secrets.FDROID_KEYSTORE_PASSWORD }}
+          FINGERPRINT: ${{ steps.index.outputs.fingerprint }}
         run: |
-          python scripts/build_site.py --readme
-          rm -f fdroid/keystore.p12
+          python scripts/build_site.py --readme --fingerprint "$FINGERPRINT"
           du -sh _site
 
       - name: Commit README.md if the generated part changed

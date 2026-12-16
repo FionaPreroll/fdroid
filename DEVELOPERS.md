@@ -103,8 +103,11 @@ secret.
    **Back up the file and the password offline.** If the key is lost, the
    fingerprint changes and everyone has to add the repo again.
 2. **Environment and secrets:** under *Settings → Environments* create the
-   environment `fdroid-release` (best limited to the branch `main`) and set
-   the secrets in it, for example with the GitHub CLI:
+   environment `fdroid-release`, set *Deployment branches and tags* to
+   *Selected branches and tags* with only `main` (required: this rule keeps
+   the key away from workflows on other branches), and set the secrets in
+   it, never as repository secrets. With the GitHub CLI (`gh secret set`
+   without `--body` asks for the value):
 
    ```sh
    base64 < fdroid-index.p12 | tr -d "\n" | gh secret set FDROID_KEYSTORE_BASE64 -R FionaPreroll/fdroid --env fdroid-release
@@ -114,13 +117,26 @@ secret.
    "GitHub Actions".
 4. **First run:** *Actions → Sync F-Droid repo → Run workflow*.
 
+## Updating the Python packages
+
+`requirements.txt` pins every package with its hash, because all of them run
+in the job that holds the index key. To update, change `requirements.in` and
+regenerate it with [uv](https://docs.astral.sh/uv/):
+
+```sh
+uv pip compile requirements.in --python-version 3.12 \
+  --python-platform x86_64-unknown-linux-gnu --generate-hashes --no-header -o requirements.txt
+```
+
+Look at what changed before merging.
+
 ## Trying it locally
 
 With `--local-archive`, the sync writes nothing to GitHub; a test key is
 enough. You need Python 3, `gh`, `keytool` and `apksigner`.
 
 ```sh
-pip install -r requirements.txt
+pip install --require-hashes -r requirements.txt  # Python 3.12
 python scripts/sync_apks.py --local-archive /tmp/archive --fetch fdroid/repo
 python scripts/fetch_metadata.py
 keytool -genkeypair -keystore fdroid/keystore.p12 -storetype PKCS12 -alias repokey \

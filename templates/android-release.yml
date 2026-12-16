@@ -13,16 +13,25 @@
 #            that the APK carries the expected certificate, publishes the
 #            release and notifies the F-Droid repo.
 #
+# This workflow deliberately has no pull_request trigger: pull requests are
+# built and tested by the repository's CI workflow, which has no access to
+# the environment. What keeps the key safe is the environment's deployment
+# branch rule, not the `if:` below: anyone who can push a branch can edit
+# this file there, but a job on any ref other than main (or the release
+# tags) is refused the environment and its secrets.
+#
 # Needs in the app repository:
-#   environment android-release (deployment branches: main, and the tags if
-#   you release from tags) with the secrets
+#   environment android-release, REQUIRED: deployment branches and tags
+#   "Selected branches and tags" with only main (and the release tag pattern
+#   if you release from tags, protected by a tag ruleset), with the secrets
 #     ANDROID_KEYSTORE_BASE64    the app's keystore (PKCS12), base64
 #     ANDROID_KEYSTORE_PASSWORD  its password (also the key's password)
 #     ANDROID_KEY_ALIAS          the key's alias
 #     FDROID_DISPATCH_TOKEN      optional, see the standard
-#   and the repository variable
+#   (never as repository or organization secrets) and the variable
 #     ANDROID_SIGNER_SHA256      SHA-256 of the app's signing certificate,
-#                                lowercase hex without colons
+#                                lowercase hex without colons, also in the
+#                                environment, so it is as protected as the key
 name: Android release
 
 on:
@@ -30,7 +39,6 @@ on:
     branches: [main]
     # ADAPT: or release from version tags only:
     # tags: ["v*"]
-  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -46,8 +54,16 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The build tools need no token; none is left in .git/config.
+          persist-credentials: false
+      # A tampered gradle-wrapper.jar would run in this job and end up in
+      # the APK that the release job signs.
+      - uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
@@ -79,7 +95,8 @@ jobs:
   release:
     needs: build
     # ADAPT: with tags, use startsWith(github.ref, 'refs/tags/v') instead.
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    # Only a convenience: the environment's branch rule is what enforces it.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment: android-release
@@ -119,7 +136,7 @@ jobs:
           got="$("$tools/apksigner" verify --print-certs "$APK_NAME" \
             | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
           echo "Signed with $got"
-          [ -n "$EXPECTED" ] || { echo "::error::Repository variable ANDROID_SIGNER_SHA256 missing"; exit 1; }
+          [ -n "$EXPECTED" ] || { echo "::error::Variable ANDROID_SIGNER_SHA256 missing in the environment android-release"; exit 1; }
           [ "$got" = "$EXPECTED" ] || { echo "::error::Expected $EXPECTED"; exit 1; }
 
       # A rolling release: always the newest build of main at the same URL.
