@@ -14,14 +14,27 @@ app repository: release with a signed APK
         │  repository_dispatch (at once) or the hourly cron
         ▼
 this repository: .github/workflows/sync.yml
-  1. scripts/sync_apks.py      fetch new APKs, check package name and signer,
-                               keep them in the release apk-archive (3 versions per app)
-  2. scripts/fetch_metadata.py fetch the apps' Fastlane metadata
-  3. fdroid update             build the index and sign it with the index key
-  4. scripts/build_site.py     web page, QR code, generated part of the README
-  5. actions/deploy-pages      publish it all on GitHub Pages
+  collect  no key  sync_apks.py collect    download new APKs, check package name and signer
+                   fetch_metadata.py       fetch the apps' Fastlane metadata
+                   fdroid update --nosign  build the index, unsigned
+  sign     key     verify_repo.py          check every APK and the index again
+                   sync_apks.py publish    keep the APKs in the release apk-archive (3 per app)
+                   fdroid signindex        sign the index with the index key
+  site     no key  build_site.py           web page, QR code, generated part of the README
+  deploy           actions/deploy-pages    publish it all on GitHub Pages
 ```
 
+- **Why four jobs:** reading APKs from other repositories means parsing
+  files that are not under this repository's control. That happens in
+  `collect`, which has no key and only a read-only token. The index key lives
+  in the environment `fdroid-release`, and only `sign` uses it. `sign` trusts
+  nothing that `collect` hands over: it runs the scripts from this commit and
+  checks every APK's hash, signer (apksigner), package name and versionCode
+  (aapt2) against `apps.yml` and the index. Unknown files stop the run. It
+  also drops the legacy XML index and the index diffs, which current F-Droid
+  clients do not need. `collect` builds the index with a throwaway
+  certificate, because `fdroid update` wants one even with `--nosign`. That
+  certificate only ends up in the dropped XML index.
 - **Which apps:** [`apps.yml`](apps.yml). For each app it names the source
   repository, which release tags and which file to take, and the expected
   SHA-256 of the signing certificate. An APK with another package name or
@@ -120,7 +133,7 @@ secret.
 ## Updating the Python packages
 
 `requirements.txt` pins every package with its hash, because all of them run
-in the job that holds the index key. To update, change `requirements.in` and
+in the `sign` job, which holds the index key. To update, change `requirements.in` and
 regenerate it with [uv](https://docs.astral.sh/uv/):
 
 ```sh
@@ -133,15 +146,22 @@ Look at what changed before merging.
 ## Trying it locally
 
 With `--local-archive`, the sync writes nothing to GitHub; a test key is
-enough. You need Python 3, `gh`, `keytool` and `apksigner`.
+enough. You need Python 3.12, `gh`, `keytool` and `apksigner`. The aapt2
+check is skipped here; on the runner it comes with the Android SDK.
 
 ```sh
-pip install --require-hashes -r requirements.txt  # Python 3.12
-python scripts/sync_apks.py --local-archive /tmp/archive --fetch fdroid/repo
+pip install --require-hashes -r requirements.txt
+mkdir -p /tmp/archive
+python scripts/sync_apks.py collect --local-archive /tmp/archive
+python scripts/sync_apks.py fetch --local-archive /tmp/archive
 python scripts/fetch_metadata.py
 keytool -genkeypair -keystore fdroid/keystore.p12 -storetype PKCS12 -alias repokey \
   -keyalg RSA -keysize 2048 -dname CN=test -storepass testtest -keypass testtest
-cd fdroid && chmod 600 config.yml && FDROID_KEYSTORE_PASSWORD=testtest fdroid update && cd ..
-FDROID_KEYSTORE_PASSWORD=testtest python scripts/build_site.py
+export FDROID_KEYSTORE_PASSWORD=testtest
+(cd fdroid && chmod 600 config.yml && fdroid update --nosign)
+python scripts/verify_repo.py --no-aapt2 fdroid/repo
+python scripts/sync_apks.py publish --local-archive /tmp/archive
+(cd fdroid && fdroid signindex)
+python scripts/build_site.py
 python -m http.server -d _site
 ```
