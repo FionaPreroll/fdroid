@@ -63,9 +63,10 @@ this repository: .github/workflows/sync.yml
 | Infrasonic | [infrasonic](https://github.com/FionaPreroll/infrasonic) | store build from tags `android-vX.Y.Z` (none published yet) |
 | rueder | [rueder](https://github.com/FionaPreroll/rueder) | `android-latest` |
 | Flexwormhole | [flexwormhole](https://github.com/FionaPreroll/flexwormhole) | tags `vX.Y.Z` |
-
-Spark Hunt, Spielekiste, Wormhole Surfing and the openScale fork join once
-they are signed with a key of their own that is kept secret.
+| Spark Hunt | [p2pgamelib](https://github.com/FionaPreroll/p2pgamelib) | tags `vX.Y.Z` (game versions only) |
+| Spielekiste | [spielekiste](https://github.com/FionaPreroll/spielekiste) | `android-latest` |
+| Wormhole Surfing | [wormholesurfing](https://github.com/FionaPreroll/wormholesurfing) | tags `vX.Y.Z` |
+| openScale Fiona | [openScale](https://github.com/FionaPreroll/openScale) (fork, branch `master`) | tags `fiona-vX.Y.Z` |
 
 ## Adding an app
 

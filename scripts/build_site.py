@@ -28,7 +28,7 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 FDROID = ROOT / "fdroid"
 PAGES = "https://fionapreroll.github.io/fdroid/"
-LOCALES = ("en-US", "en", "de-DE", "de")
+LOCALES = ("en-US", "en-GB", "en", "de-DE", "de")
 
 
 def fingerprint_from_keystore():
