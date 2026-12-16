@@ -1,17 +1,28 @@
 # Collects the APKs of the apps in apps.yml from their GitHub releases, builds
-# the signed F-Droid repo with `fdroid update` and publishes it, together with
-# the landing page, on GitHub Pages.
+# the signed F-Droid repo and publishes it, together with the landing page,
+# on GitHub Pages.
 #
 # Runs when an app repository reports a release (repository_dispatch, type
 # app-released), every hour as a fallback, on every push to main and by hand.
-# The hourly run only rebuilds the site when an APK was added or removed.
+# The hourly run stops after `collect` when no APK was added or removed.
+#
+# Four jobs, so that the index key never meets untrusted input:
+#   collect  no key, read-only token. Downloads new APKs from the app
+#            releases and reads them, fetches metadata and builds the repo
+#            with an UNSIGNED index (fdroid update --nosign).
+#   sign     environment fdroid-release, holds the index key. Trusts nothing
+#            from collect: scripts/verify_repo.py checks every APK and the
+#            index with apksigner and aapt2 from the Android SDK. Then it
+#            archives the new APKs and signs the index (fdroid signindex).
+#   site     no key. Builds the landing page and the README part.
+#   deploy   publishes on GitHub Pages.
 #
 # Needs:
-#   - the environment "fdroid-release" with the secrets
-#       FDROID_KEYSTORE_BASE64    the index signing keystore (PKCS12), base64
-#       FDROID_KEYSTORE_PASSWORD  its password (also the key's password)
+#   - the environment "fdroid-release", limited to the branch main, with the
+#     secrets FDROID_KEYSTORE_BASE64 (the index keystore, PKCS12, base64)
+#     and FDROID_KEYSTORE_PASSWORD (its password, also the key's)
 #   - Settings → Pages → Source: "GitHub Actions"
-# See DEVELOPERS.md, section "Einrichtung".
+# See DEVELOPERS.md, section "Setup".
 name: Sync F-Droid repo
 
 on:
@@ -32,49 +43,43 @@ concurrency:
   group: fdroid-sync
   cancel-in-progress: false
 
+env:
+  ARCHIVE_TAG: apk-archive
+
 jobs:
-  build:
+  collect:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    environment: fdroid-release
     permissions:
-      contents: write # the release apk-archive and README.md
+      contents: read
     outputs:
       deploy: ${{ steps.decide.outputs.deploy }}
-      errors: ${{ steps.sync.outputs.errors }}
+      errors: ${{ steps.collect.outputs.errors }}
     env:
       GH_TOKEN: ${{ github.token }}
-      ARCHIVE_TAG: apk-archive
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
           cache: pip
 
-      - run: pip install -r requirements.txt
+      - run: pip install --require-hashes -r requirements.txt
 
-      - name: Check the signing secrets
-        env:
-          KEYSTORE: ${{ secrets.FDROID_KEYSTORE_BASE64 }}
-          PASSWORD: ${{ secrets.FDROID_KEYSTORE_PASSWORD }}
-        run: |
-          if [ -z "$KEYSTORE" ] || [ -z "$PASSWORD" ]; then
-            echo "::error::Secrets FDROID_KEYSTORE_BASE64 and FDROID_KEYSTORE_PASSWORD missing in the environment fdroid-release (see DEVELOPERS.md, Einrichtung)"
-            exit 1
-          fi
-
-      # Downloads new APKs from the app releases, checks package ID and
-      # signer, and keeps the newest versions in the release apk-archive.
-      - name: Sync APKs into the archive
-        id: sync
-        run: python scripts/sync_apks.py --archive-tag "$ARCHIVE_TAG"
+      - name: Look for new APKs
+        id: collect
+        run: python scripts/sync_apks.py collect --archive-tag "$ARCHIVE_TAG"
 
       - name: Decide whether to rebuild
         id: decide
+        env:
+          EVENT: ${{ github.event_name }}
+          CHANGED: ${{ steps.collect.outputs.changed }}
         run: |
-          if [ "${{ github.event_name }}" != schedule ] || [ "${{ steps.sync.outputs.changed }}" = true ]; then
+          if [ "$EVENT" != schedule ] || [ "$CHANGED" = true ]; then
             echo "deploy=true" >> "$GITHUB_OUTPUT"
           else
             echo "deploy=false" >> "$GITHUB_OUTPUT"
@@ -84,37 +89,154 @@ jobs:
       - name: Fetch APKs and metadata
         if: steps.decide.outputs.deploy == 'true'
         run: |
-          python scripts/sync_apks.py --archive-tag "$ARCHIVE_TAG" --fetch fdroid/repo
+          python scripts/sync_apks.py fetch --archive-tag "$ARCHIVE_TAG" --dest fdroid/repo
           python scripts/fetch_metadata.py
           # fdroid keeps the date each version was added in this cache.
           mkdir -p fdroid/tmp
           gh release download "$ARCHIVE_TAG" -p apkcache.json -D fdroid/tmp || echo "No apkcache.json yet"
 
-      - name: fdroid update
+      # fdroid update needs a certificate even for an unsigned index; it only
+      # goes into the old XML index, which verify_repo.py removes. A throwaway
+      # one keeps the real key out of this job.
+      - name: fdroid update --nosign
         if: steps.decide.outputs.deploy == 'true'
+        working-directory: fdroid
+        run: |
+          keytool -genkeypair -keystore "$RUNNER_TEMP/throwaway.p12" -storetype PKCS12 -alias x \
+            -keyalg RSA -keysize 2048 -dname CN=unsigned -storepass throwaway -keypass throwaway
+          pub=$(keytool -exportcert -keystore "$RUNNER_TEMP/throwaway.p12" -alias x -storepass throwaway \
+                | od -An -v -tx1 | tr -d ' \n')
+          printf '\nrepo_pubkey: %s\n' "$pub" >> config.yml
+          chmod 600 config.yml
+          export PATH="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1):$PATH"
+          fdroid update --pretty --nosign
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.decide.outputs.deploy == 'true'
+        with:
+          name: unsigned-repo
+          path: |
+            fdroid/repo
+            fdroid/tmp/apkcache.json
+            work/new
+          retention-days: 1
+          if-no-files-found: error
+
+  sign:
+    needs: collect
+    if: needs.collect.outputs.deploy == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: fdroid-release
+    permissions:
+      contents: write # the release apk-archive
+    outputs:
+      fingerprint: ${{ steps.sign.outputs.fingerprint }}
+      errors: ${{ steps.publish.outputs.errors }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check the signing secrets
+        env:
+          KEYSTORE: ${{ secrets.FDROID_KEYSTORE_BASE64 }}
+          PASSWORD: ${{ secrets.FDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE" ] || [ -z "$PASSWORD" ]; then
+            echo "::error::Secrets FDROID_KEYSTORE_BASE64 and FDROID_KEYSTORE_PASSWORD missing in the environment fdroid-release (see DEVELOPERS.md, Setup)"
+            exit 1
+          fi
+
+      # Scripts and configuration from this commit, never from the artifact.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      # Every package with its hash: they run in the job that holds the key.
+      - run: pip install --require-hashes -r requirements.txt
+
+      # Into a folder of its own, so that nothing in it can replace the
+      # scripts or the configuration of this checkout.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unsigned-repo
+          path: ${{ runner.temp }}/unsigned
+
+      - name: Check the repo
+        env:
+          UNSIGNED: ${{ runner.temp }}/unsigned
+        run: |
+          mkdir -p fdroid/tmp work
+          mv "$UNSIGNED/fdroid/repo" fdroid/repo
+          mv "$UNSIGNED/work/new" work/new
+          if [ -f "$UNSIGNED/fdroid/tmp/apkcache.json" ]; then
+            mv "$UNSIGNED/fdroid/tmp/apkcache.json" fdroid/tmp/
+          fi
+          python scripts/verify_repo.py fdroid/repo
+
+      - name: Archive the new APKs
+        id: publish
+        run: |
+          python scripts/sync_apks.py publish --archive-tag "$ARCHIVE_TAG"
+          gh release upload "$ARCHIVE_TAG" fdroid/tmp/apkcache.json --clobber -R "$GITHUB_REPOSITORY"
+
+      # The only step that sees the key. The keystore exists on disk only
+      # while this step runs.
+      - name: Sign the index
+        id: sign
         env:
           KEYSTORE: ${{ secrets.FDROID_KEYSTORE_BASE64 }}
           FDROID_KEYSTORE_PASSWORD: ${{ secrets.FDROID_KEYSTORE_PASSWORD }}
         working-directory: fdroid
         run: |
-          # apksigner from the runner's Android SDK
-          export PATH="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1):$PATH"
-          printf '%s' "$KEYSTORE" | base64 --decode > keystore.p12
-          chmod 600 keystore.p12 config.yml
-          fdroid update --pretty
-          gh release upload "$ARCHIVE_TAG" tmp/apkcache.json --clobber
+          trap 'rm -f keystore.p12' EXIT
+          (umask 077 && printf '%s' "$KEYSTORE" | base64 --decode > keystore.p12)
+          chmod 600 config.yml
+          fdroid signindex
+          fp=$(keytool -exportcert -keystore keystore.p12 -alias repokey \
+                 -storepass:env FDROID_KEYSTORE_PASSWORD 2>/dev/null | sha256sum | cut -c1-64)
+          echo "fingerprint=$fp" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed-repo
+          path: fdroid/repo
+          retention-days: 1
+          if-no-files-found: error
+
+  site:
+    needs: sign
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write # README.md
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install --require-hashes -r requirements.txt
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: signed-repo
+          path: fdroid/repo
 
       - name: Build the site
-        if: steps.decide.outputs.deploy == 'true'
         env:
-          FDROID_KEYSTORE_PASSWORD: ${{ secrets.FDROID_KEYSTORE_PASSWORD }}
+          FINGERPRINT: ${{ needs.sign.outputs.fingerprint }}
         run: |
-          python scripts/build_site.py --readme
-          rm -f fdroid/keystore.p12
+          python scripts/build_site.py --readme --fingerprint "$FINGERPRINT"
           du -sh _site
 
       - name: Commit README.md if the generated part changed
-        if: steps.decide.outputs.deploy == 'true' && github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main'
         run: |
           if git diff --quiet README.md; then exit 0; fi
           git config user.name "github-actions[bot]"
@@ -124,13 +246,11 @@ jobs:
           git push
 
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
-        if: steps.decide.outputs.deploy == 'true'
         with:
           path: _site
 
   deploy:
-    needs: build
-    if: needs.build.outputs.deploy == 'true'
+    needs: site
     runs-on: ubuntu-24.04
     permissions:
       pages: write
@@ -142,13 +262,16 @@ jobs:
       - id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
 
-  # Marks the run red when an APK was rejected (wrong package ID or signer),
-  # after the other apps were published.
+  # Marks the run red when an APK was rejected (wrong package name or
+  # signer), after the other apps were published.
   rejected:
-    needs: build
-    if: needs.build.outputs.errors != '' && needs.build.outputs.errors != '0'
+    needs: [collect, sign]
+    if: >-
+      !cancelled() &&
+      ((needs.collect.outputs.errors != '' && needs.collect.outputs.errors != '0') ||
+       (needs.sign.outputs.errors != '' && needs.sign.outputs.errors != '0'))
     runs-on: ubuntu-24.04
     steps:
       - run: |
-          echo "::error::${{ needs.build.outputs.errors }} APK(s) rejected; see the annotations of the build job"
+          echo "::error::APKs were rejected; see the annotations of the collect and sign jobs"
           exit 1
