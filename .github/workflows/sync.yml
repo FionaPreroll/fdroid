@@ -11,7 +11,7 @@
 #       FDROID_KEYSTORE_BASE64    the index signing keystore (PKCS12), base64
 #       FDROID_KEYSTORE_PASSWORD  its password (also the key's password)
 #   - Settings → Pages → Source: "GitHub Actions"
-# See the README, section "Einrichtung".
+# See DEVELOPERS.md, section "Einrichtung".
 name: Sync F-Droid repo
 
 on:
@@ -60,7 +60,7 @@ jobs:
           PASSWORD: ${{ secrets.FDROID_KEYSTORE_PASSWORD }}
         run: |
           if [ -z "$KEYSTORE" ] || [ -z "$PASSWORD" ]; then
-            echo "::error::Secrets FDROID_KEYSTORE_BASE64 and FDROID_KEYSTORE_PASSWORD missing in the environment fdroid-release (see README, Einrichtung)"
+            echo "::error::Secrets FDROID_KEYSTORE_BASE64 and FDROID_KEYSTORE_PASSWORD missing in the environment fdroid-release (see DEVELOPERS.md, Einrichtung)"
             exit 1
           fi
 
