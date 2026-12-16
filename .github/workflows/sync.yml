@@ -17,6 +17,7 @@ name: Sync F-Droid repo
 on:
   push:
     branches: [main]
+    paths-ignore: ["docs/**", "templates/**", "**.md"]
   repository_dispatch:
     types: [app-released]
   schedule:

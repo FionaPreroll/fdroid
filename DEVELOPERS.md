@@ -56,6 +56,11 @@ they are signed with a key of their own that is kept secret.
 
 ## Adding an app
 
+An app must first meet the [release standard](docs/app-release-standard.md):
+a release build signed with its own secret key, checked before publishing.
+The workflow template for app repositories is
+[`templates/android-release.yml`](templates/android-release.yml).
+
 1. Add an entry to `apps.yml`. `apksigner verify --print-certs app.apk`
    prints the certificate's fingerprint (line "SHA-256 digest").
 2. Create `fdroid/metadata/<package>.yml` with license, category and links;
