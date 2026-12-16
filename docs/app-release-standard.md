@@ -34,8 +34,7 @@ installed app. A new key therefore means: **everyone who has the app must
 uninstall it once and install it again**, and the app's data (settings,
 saves) is lost unless the app can export it. Plan for that:
 
-- Say so in the notes of the first release with the new key, and in the
-  README.
+- Say so in the notes of the first release with the new key.
 - If the app checks for updates itself (an in-app updater), the update to the
   new key fails. Let the last build with the old key, or the updater itself,
   tell the user to reinstall instead of failing silently.
