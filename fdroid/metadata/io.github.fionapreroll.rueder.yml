@@ -1,0 +1,16 @@
+AuthorName: FionaPreroll
+Categories:
+  - Internet
+WebSite: https://fionapreroll.github.io/rueder/
+SourceCode: https://github.com/FionaPreroll/rueder
+IssueTracker: https://github.com/FionaPreroll/rueder/issues
+
+AutoName: rueder
+Name: rueder
+Summary: Android app for your self-hosted rueder feed reader
+Description: |-
+  rueder is a self-hosted feed reader for a handful of people, in the spirit of
+  Google Reader: one Rust server next to PostgreSQL, with a web page inside it.
+
+  This app opens your own rueder server. It needs a running rueder instance;
+  see the documentation for installing the server.

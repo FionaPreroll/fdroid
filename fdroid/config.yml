@@ -1,0 +1,20 @@
+# fdroidserver-Konfiguration. Keine Geheimnisse hier: Passwort und Keystore
+# kommen im Workflow aus den Secrets der Umgebung fdroid-release.
+repo_url: https://fionapreroll.github.io/fdroid/repo
+repo_name: FionaPreroll Apps
+repo_description: >-
+  Android apps by FionaPreroll, built and signed by each app's own GitHub
+  workflow and collected here. Source code and instructions:
+  https://github.com/FionaPreroll/fdroid
+repo_icon: icon.png
+
+# Nur das Repo, kein Archiv: ältere Versionen entfernt schon der Sync.
+archive_older: 0
+
+repo_keyalias: repokey
+keystore: keystore.p12
+keystorepass:
+  env: FDROID_KEYSTORE_PASSWORD
+keypass:
+  env: FDROID_KEYSTORE_PASSWORD
+keydname: CN=FionaPreroll F-Droid Repo

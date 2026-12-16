@@ -1,0 +1,153 @@
+# Collects the APKs of the apps in apps.yml from their GitHub releases, builds
+# the signed F-Droid repo with `fdroid update` and publishes it, together with
+# the landing page, on GitHub Pages.
+#
+# Runs when an app repository reports a release (repository_dispatch, type
+# app-released), every hour as a fallback, on every push to main and by hand.
+# The hourly run only rebuilds the site when an APK was added or removed.
+#
+# Needs:
+#   - the environment "fdroid-release" with the secrets
+#       FDROID_KEYSTORE_BASE64    the index signing keystore (PKCS12), base64
+#       FDROID_KEYSTORE_PASSWORD  its password (also the key's password)
+#   - Settings → Pages → Source: "GitHub Actions"
+# See the README, section "Einrichtung".
+name: Sync F-Droid repo
+
+on:
+  push:
+    branches: [main]
+  repository_dispatch:
+    types: [app-released]
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Never two runs at once: both would write the APK archive and deploy.
+concurrency:
+  group: fdroid-sync
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: fdroid-release
+    permissions:
+      contents: write # the release apk-archive and README.md
+    outputs:
+      deploy: ${{ steps.decide.outputs.deploy }}
+      errors: ${{ steps.sync.outputs.errors }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      ARCHIVE_TAG: apk-archive
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Check the signing secrets
+        env:
+          KEYSTORE: ${{ secrets.FDROID_KEYSTORE_BASE64 }}
+          PASSWORD: ${{ secrets.FDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE" ] || [ -z "$PASSWORD" ]; then
+            echo "::error::Secrets FDROID_KEYSTORE_BASE64 and FDROID_KEYSTORE_PASSWORD missing in the environment fdroid-release (see README, Einrichtung)"
+            exit 1
+          fi
+
+      # Downloads new APKs from the app releases, checks package ID and
+      # signer, and keeps the newest versions in the release apk-archive.
+      - name: Sync APKs into the archive
+        id: sync
+        run: python scripts/sync_apks.py --archive-tag "$ARCHIVE_TAG"
+
+      - name: Decide whether to rebuild
+        id: decide
+        run: |
+          if [ "${{ github.event_name }}" != schedule ] || [ "${{ steps.sync.outputs.changed }}" = true ]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+            echo "No APK changed; the published repo stays as it is."
+          fi
+
+      - name: Fetch APKs and metadata
+        if: steps.decide.outputs.deploy == 'true'
+        run: |
+          python scripts/sync_apks.py --archive-tag "$ARCHIVE_TAG" --fetch fdroid/repo
+          python scripts/fetch_metadata.py
+          # fdroid keeps the date each version was added in this cache.
+          mkdir -p fdroid/tmp
+          gh release download "$ARCHIVE_TAG" -p apkcache.json -D fdroid/tmp || echo "No apkcache.json yet"
+
+      - name: fdroid update
+        if: steps.decide.outputs.deploy == 'true'
+        env:
+          KEYSTORE: ${{ secrets.FDROID_KEYSTORE_BASE64 }}
+          FDROID_KEYSTORE_PASSWORD: ${{ secrets.FDROID_KEYSTORE_PASSWORD }}
+        working-directory: fdroid
+        run: |
+          # apksigner from the runner's Android SDK
+          export PATH="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1):$PATH"
+          printf '%s' "$KEYSTORE" | base64 --decode > keystore.p12
+          chmod 600 keystore.p12 config.yml
+          fdroid update --pretty
+          gh release upload "$ARCHIVE_TAG" tmp/apkcache.json --clobber
+
+      - name: Build the site
+        if: steps.decide.outputs.deploy == 'true'
+        env:
+          FDROID_KEYSTORE_PASSWORD: ${{ secrets.FDROID_KEYSTORE_PASSWORD }}
+        run: |
+          python scripts/build_site.py --readme
+          rm -f fdroid/keystore.p12
+          du -sh _site
+
+      - name: Commit README.md if the generated part changed
+        if: steps.decide.outputs.deploy == 'true' && github.ref == 'refs/heads/main'
+        run: |
+          if git diff --quiet README.md; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "README: update the generated part" README.md
+          git pull --rebase
+          git push
+
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        if: steps.decide.outputs.deploy == 'true'
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.deploy == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+  # Marks the run red when an APK was rejected (wrong package ID or signer),
+  # after the other apps were published.
+  rejected:
+    needs: build
+    if: needs.build.outputs.errors != '' && needs.build.outputs.errors != '0'
+    runs-on: ubuntu-24.04
+    steps:
+      - run: |
+          echo "::error::${{ needs.build.outputs.errors }} APK(s) rejected; see the annotations of the build job"
+          exit 1

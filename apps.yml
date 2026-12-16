@@ -1,0 +1,41 @@
+# Apps im F-Droid Repo. Der Workflow sync.yml liest diese Datei.
+#
+# id        Paket-ID (applicationId) der App; das APK muss sie haben.
+# repo      GitHub-Repo, dessen Releases das APK enthalten.
+# tag       Regulärer Ausdruck für die Release-Tags, aus denen APKs kommen.
+#           Entwürfe und Pre-Releases werden nie genommen.
+# asset     Regulärer Ausdruck für den Dateinamen des APKs im Release.
+# signer    SHA-256 des Signier-Zertifikats. Ein APK mit anderer Signatur wird
+#           abgelehnt, damit ein falsch signiertes Build nie ins Repo kommt.
+#           Auslesen: apksigner verify --print-certs app.apk
+# metadata  Optional: Ordner im App-Repo mit Fastlane-Metadaten
+#           (title.txt, short_description.txt, full_description.txt,
+#           changelogs/, images/). Wird nach fdroid/metadata/<id>/ kopiert.
+#
+# Allgemeine Daten wie Lizenz, Kategorien und Links stehen in
+# fdroid/metadata/<id>.yml.
+
+keep_versions: 3
+
+apps:
+  - id: io.github.fionapreroll.infrasonic
+    repo: FionaPreroll/infrasonic
+    # Nur der Store-Build aus den Tags android-vX.Y.Z (ohne eingebaute
+    # Update-Prüfung), nicht der rollierende Release android-latest.
+    tag: '^android-v\d+\.\d+\.\d+$'
+    asset: '^infrasonic-android-.*\.apk$'
+    signer: 2d312fd69d899426f94b86ab1a0dd789a023f112c605a93c0ad621ff7a951d3d
+    metadata: fastlane/metadata/android
+
+  - id: io.github.fionapreroll.rueder
+    repo: FionaPreroll/rueder
+    tag: '^android-latest$'
+    asset: '^rueder\.apk$'
+    signer: cb23f2b648fd07442a5c46d5b98167d272b29055c2ca8c91ef422caa06281525
+
+  - id: io.github.fionapreroll.flexwormhole
+    repo: FionaPreroll/flexwormhole
+    tag: '^v\d+\.\d+\.\d+$'
+    asset: '^flexwormhole-.*\.apk$'
+    signer: 8abdfd4f88313642fc533d4688219c70455c129791d63954e02e567a756698c7
+    metadata: fastlane/metadata/android

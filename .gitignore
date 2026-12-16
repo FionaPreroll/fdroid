@@ -1,0 +1,12 @@
+# Build-Ausgaben von fdroid update und der Website
+/fdroid/repo/
+/fdroid/archive/
+/fdroid/tmp/
+/fdroid/metadata/*/
+!/fdroid/metadata/*.yml
+/fdroid/keystore.p12
+/fdroid/stats/
+/_site/
+/work/
+__pycache__/
+/fdroid/srclibs/
