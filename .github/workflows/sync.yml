@@ -195,7 +195,15 @@ jobs:
           trap 'rm -f keystore.p12' EXIT
           (umask 077 && printf '%s' "$KEYSTORE" | base64 --decode > keystore.p12)
           chmod 600 config.yml
+          # fdroid signindex does not stop when jarsigner fails, so check the
+          # key first and the signatures afterwards.
+          keytool -list -keystore keystore.p12 -alias repokey \
+            -storepass:env FDROID_KEYSTORE_PASSWORD > /dev/null 2>&1 \
+            || { echo "::error::The keystore in FDROID_KEYSTORE_BASE64 has no key with the alias repokey, or FDROID_KEYSTORE_PASSWORD does not open it (keytool -list -keystore fdroid-index.p12 shows the aliases)"; exit 1; }
           fdroid signindex
+          for jar in repo/index-v1.jar repo/entry.jar; do
+            jarsigner -verify "$jar" | grep -q '^jar verified' || { echo "::error::$jar is not signed"; exit 1; }
+          done
           fp=$(keytool -exportcert -keystore keystore.p12 -alias repokey \
                  -storepass:env FDROID_KEYSTORE_PASSWORD 2>/dev/null | sha256sum | cut -c1-64)
           echo "fingerprint=$fp" >> "$GITHUB_OUTPUT"
