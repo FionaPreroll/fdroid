@@ -15,9 +15,10 @@ that every app repository solves this the same way. The workflow template is
    or organization secrets. The job that builds the APK never sees it; a
    separate job signs the unsigned APK with `apksigner` and runs no code from
    the repository.
-3. **Only `main` reaches the key.** The environment's deployment rule allows
-   only the branch `main` (plus the release tag pattern, if the app releases
-   from tags). This rule, not the `if:` in the workflow, is what protects the
+3. **Only the default branch reaches the key.** The environment's deployment
+   rule allows only the default branch, `main` (or `master` in a fork that
+   keeps upstream's name), plus the release tag pattern if the app releases
+   from tags. This rule, not the `if:` in the workflow, is what protects the
    key: anyone who can push a branch can change the workflow file there, and
    GitHub then refuses that job the environment. Release tags are protected
    by a tag ruleset so that only you can create them.

@@ -38,3 +38,11 @@ apps:
     asset: '^flexwormhole-.*\.apk$'
     signer: 8abdfd4f88313642fc533d4688219c70455c129791d63954e02e567a756698c7
     metadata: fastlane/metadata/android
+
+  - id: io.github.fionapreroll.spielekiste
+    repo: FionaPreroll/spielekiste
+    # Rolling release: every build of main replaces it.
+    tag: '^android-latest$'
+    asset: '^spielekiste\.apk$'
+    signer: 6d7f9a833e5804911576ac931007812c43d974908874f38cf6724c140438d75c
+    metadata: fastlane/metadata/android
