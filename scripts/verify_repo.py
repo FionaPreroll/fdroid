@@ -39,6 +39,8 @@ ALLOWED = {".apk", ".json", ".png", ".jpg", ".jpeg", ".webp"}
 problems = []
 
 
+SIGNER_RE = re.compile(r"^(?:V\d+(?:\.\d+)? )?Signer[^:\n]*?:? *certificate SHA-256 digest: *([0-9a-fA-F]{64})\s*$", re.M)
+
 def problem(msg):
     problems.append(msg)
     print(f"::error::{msg}", flush=True)
@@ -64,8 +66,10 @@ def signer_of(path):
                          text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     if res.returncode != 0:
         return None
-    signers = re.findall(r"^Signer #\d+ certificate SHA-256 digest: ([0-9a-f]{64})$", res.stdout, re.M)
-    return signers[0] if len(signers) == 1 else None
+    # Newer apksigner versions print "V3.0 Signer: certificate ..." instead of
+    # "Signer #1 certificate ...", so take every form and require one signer.
+    signers = {s.lower() for s in SIGNER_RE.findall(res.stdout)}
+    return signers.pop() if len(signers) == 1 else None
 
 
 def package_of(path):
